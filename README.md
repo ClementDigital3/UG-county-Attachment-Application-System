@@ -74,6 +74,8 @@ Indexes:
    DATABASE_SSL=false
    ```
 
+   Avoid `@`, `#`, `/` and `:` in the database password; they break the `DATABASE_URL` address.
+
 4. `npm install`, then restart the NSSM service. Tables are created on first start.
 5. Back up the database regularly, e.g. a scheduled task running
    `pg_dump -Fc -U attachment_app attachment_application_system -f D:\backups\attachment.dump`.
@@ -221,11 +223,15 @@ Install dependencies:
 npm install
 ```
 
+You need a running PostgreSQL server (see **PostgreSQL Setup** below).
+
 Create the environment file:
 
 ```bash
 copy .env.example .env
 ```
+
+In `.env`, set at least `DATABASE_URL`, `SESSION_SECRET` (32+ characters) and `DEFAULT_ACCOUNT_PASSWORD` (8+ characters). The app will not start without `DEFAULT_ACCOUNT_PASSWORD`.
 
 Start the app:
 
@@ -287,7 +293,31 @@ County NITA defaults are also configured through `.env.example`.
 
 ## County Server Deployment
 
-The county server uses the project as a Windows service through NSSM.
+The county server uses the project as a Windows service through NSSM. Run all commands in Command Prompt as Administrator.
+
+### One-time: switching the server from MongoDB to PostgreSQL
+
+1. Install PostgreSQL and create the database and user (see **PostgreSQL Setup** above).
+2. Check the app folder before pulling:
+
+   ```cmd
+   cd C:\Users\user\Desktop\UG-county-Attachment-Application-System
+   git remote -v
+   git status
+   ```
+
+   `git remote -v` should point to `github.com/ClementDigital3/UG-county-Attachment-Application-System`. `git status` should be clean; if files are listed, someone edited code on the server - resolve that before pulling.
+3. Pull and install (the update flow below).
+4. Edit the server `.env`:
+   - add `DATABASE_URL`, `DATABASE_SSL=false` and `DEFAULT_ACCOUNT_PASSWORD`
+   - remove `MONGODB_URI`, `MONGODB_DB_NAME`, `HR_PASSWORD`, `DEVELOPER_PASSWORD` and `DEFAULT_DEPARTMENT_ADMIN_PASSWORD` (no longer used)
+   - make sure `ALLOW_ANY_TEST_UPLOADS=false`
+5. Restart the service, log in as `hr_admin`, `developer` and a department `admin` using `DEFAULT_ACCOUNT_PASSWORD`, and change every password in the admin console (see **Staff Accounts and Passwords**).
+6. Schedule the `pg_dump` backup.
+
+The new database starts empty apart from the default settings and accounts; old MongoDB records are not carried over.
+
+### Updating the server
 
 Typical update flow:
 
@@ -312,6 +342,15 @@ Expected status:
 ```text
 SERVICE_RUNNING
 ```
+
+### If the app does not start
+
+Check the service log (run `nssm edit UGCountyAttachmentApp` and look at the I/O tab for the log file path):
+
+- `DEFAULT_ACCOUNT_PASSWORD must be set` - add it to `.env` (8+ characters).
+- `Failed to connect to PostgreSQL` - the PostgreSQL Windows service is not running (`services.msc`), or the password in `DATABASE_URL` is wrong.
+- `Cannot find module 'pg'` - run `npm install` again.
+- Locked out of every account - run `npm run reset-passwords -- --yes`, then restart the service.
 
 ## Render Deployment
 
