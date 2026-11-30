@@ -1488,7 +1488,15 @@ function establishAdminSession(req, sessionData) {
       Object.entries(sessionData).forEach(([key, value]) => {
         req.session[key] = value;
       });
-      resolve();
+
+      // Save before the caller redirects, so the next page always sees the login.
+      req.session.save((saveError) => {
+        if (saveError) {
+          reject(saveError);
+          return;
+        }
+        resolve();
+      });
     });
   });
 }
