@@ -15,7 +15,7 @@ The system currently supports:
 - HR-controlled department review
 - HR final review and admission flow
 - automatic deadline-based closure
-- MongoDB-only storage with GridFS files
+- PostgreSQL storage for records, sessions, and files
 - NITA document generation and completion workflow
 - joining-letter generation/download
 - supervisor assignment workflow
@@ -55,10 +55,10 @@ Status: complete baseline
 
 Status: complete baseline
 
-- MongoDB stores application data
-- MongoDB stores sessions
-- MongoDB GridFS stores uploaded documents
-- MongoDB GridFS stores generated documents
+- PostgreSQL stores application data
+- PostgreSQL stores sessions
+- PostgreSQL stores uploaded documents
+- PostgreSQL stores generated documents
 - external file storage providers are no longer part of the active workflow
 
 ### NITA Workflow
@@ -154,7 +154,7 @@ Why it matters:
 
 Expected work:
 
-- rotate MongoDB database password
+- rotate PostgreSQL database password
 - rotate GitLab tokens that were shared during setup
 - rotate OpenAI key if exposed
 - rotate HR bootstrap password
@@ -189,12 +189,12 @@ Status: required
 
 Why it matters:
 
-- MongoDB now stores both records and files
+- PostgreSQL now stores both records and files
 - production handover is incomplete without a restore plan
 
 Expected work:
 
-- confirm MongoDB backup schedule
+- confirm PostgreSQL backup schedule (pg_dump)
 - test restore procedure
 - document who owns recovery
 - define retention period
@@ -343,11 +343,11 @@ Status: future
 
 Goal:
 
-- decide whether MongoDB remains the long-term county storage strategy
+- PostgreSQL on the county server is the long-term storage strategy
 
 Current position:
 
-- MongoDB is the active storage backend
+- PostgreSQL is the active storage backend
 - no immediate database migration is required
 
 ## Deployment Notes
@@ -377,7 +377,7 @@ The NSSM restart command must run in Administrator Command Prompt.
 1. Finish security hardening.
 2. Rotate production credentials.
 3. Confirm HTTPS and domain setup.
-4. Confirm MongoDB backup and restore.
+4. Confirm PostgreSQL backup and restore.
 5. Add manual supervisor management.
 6. Connect the main HR supervisor API.
 7. Improve printable assignment reports.

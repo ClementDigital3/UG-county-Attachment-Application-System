@@ -5,7 +5,6 @@ function getFileExtension(originalName) {
   return path.extname((originalName || "").toString()).toLowerCase();
 }
 
-// "mongodb" is the tag used by records saved before the PostgreSQL migration.
 function isDatabaseEntry(fileEntry) {
   return Boolean(fileEntry?.fileId) && fileEntry.storage !== "local";
 }

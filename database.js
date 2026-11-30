@@ -71,8 +71,6 @@ function getSessionExpiry(sessionData) {
   return null;
 }
 
-// Uploaded file ids keep the 24-character hex format used by the old GridFS
-// storage so that migrated records and new records look the same.
 function createFileId() {
   return crypto.randomBytes(12).toString("hex");
 }
@@ -589,7 +587,7 @@ async function createDatabase({
 
   await initializeDefaults();
 
-  // MongoDB removed expired sessions with a TTL index; PostgreSQL needs a sweep.
+  // Remove expired sessions on start and every 15 minutes.
   pruneExpiredSessions().catch((error) => console.error("Failed to prune sessions:", error));
   const pruneTimer = setInterval(() => {
     pruneExpiredSessions().catch((error) => console.error("Failed to prune sessions:", error));

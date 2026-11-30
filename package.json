@@ -5,8 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
-    "migrate:mongo": "node scripts/migrate-mongo-to-postgres.js"
+    "dev": "node --watch server.js"
   },
   "dependencies": {
     "dotenv": "^16.5.0",
@@ -19,8 +18,5 @@
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.5.207",
     "pg": "^8.13.1"
-  },
-  "optionalDependencies": {
-    "mongodb": "^6.12.0"
   }
 }

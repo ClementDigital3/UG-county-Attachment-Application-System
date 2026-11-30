@@ -78,17 +78,6 @@ Indexes:
 5. Back up the database regularly, e.g. a scheduled task running
    `pg_dump -Fc -U attachment_app attachment_application_system -f D:\backups\attachment.dump`.
 
-### Migrating Existing MongoDB Data
-
-Run once, before staff start using the PostgreSQL version:
-
-```text
-set MONGODB_URI=<old MongoDB connection string>
-npm run migrate:mongo
-```
-
-It copies settings, department admins, applications, the pending SMS queue, and all GridFS documents (keeping the same file ids, so document links still work). It is safe to re-run. Sessions are not copied; staff sign in again.
-
 ### Notifications
 
 The code supports:
@@ -351,7 +340,6 @@ Before county-wide production, confirm:
 
 - `server.js` - main routes, workflow rules, AI assistant, reports, and HR logic
 - `database.js` - PostgreSQL access, schema, and file storage
-- `scripts/migrate-mongo-to-postgres.js` - one-time MongoDB to PostgreSQL data copy
 - `file-storage.js` - file storage and download handling
 - `notification-service.js` - email and SMS integration
 - `joining-letter-template.js` - joining-letter generation
