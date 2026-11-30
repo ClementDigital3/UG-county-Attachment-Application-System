@@ -24,7 +24,7 @@ Before full public county-wide production use, the items in `Production Readines
 - Department review workflow controlled from the HR side.
 - HR final review queue and admission/rejection decisions.
 - NITA document workflow with county-endorsed document generation.
-- MongoDB GridFS storage for uploaded and generated files.
+- PostgreSQL storage for records, sessions, and uploaded/generated files.
 - Joining-letter generation and student download.
 - Supervisor directory, demo supervisor loading, assignment, and CSV export.
 - HR reports for department, institution, and education-level distribution.
@@ -38,19 +38,56 @@ Before full public county-wide production use, the items in `Production Readines
 - Node.js
 - Express
 - EJS server-rendered views
-- MongoDB for data, sessions, and files
-- MongoDB GridFS for uploaded/generated documents
+- PostgreSQL for data, sessions, and files
+- Uploaded/generated documents stored in the `stored_files` table (`BYTEA`)
 
 ### Storage & Performance Indexes
 
-MongoDB is the only active storage backend (supporting GridFS for files). 
+PostgreSQL is the only active storage backend. Tables are created automatically on first start (`database.js`):
 
-To ensure sub-millisecond query performance and high system capacity (holding 100 to 10,000+ records), the database is configured with the following optimized indexes:
-- **`idx_applications_idNumber`:** Index on `{ idNumber: 1 }` to optimize student status tracking queries.
-- **`idx_applications_submitted_placement`:** Composite index on `{ submittedAt: -1, placementNumber: -1 }` to offload sorting for HR and Admin queue lists.
-- **`idx_sessions_expires`:** MongoDB TTL (Time-To-Live) index on `{ expiresAt: 1 }` configured with `expireAfterSeconds: 0`. This offloads session pruning to a native background thread in MongoDB, removing blocking write operations from the page-load pathway.
+- `applications` - one row per application; searchable columns plus the full record in a `data` JSONB column
+- `department_admins`, `settings`, `pending_sms`
+- `sessions` - login sessions; expired rows are swept every 15 minutes
+- `stored_files` - uploaded and generated documents
 
-`STORAGE_ROOT` is only a temporary workspace used while files are being uploaded or generated before being stored in MongoDB GridFS.
+Indexes:
+- **`idx_applications_id_number`** on `id_number` for student status tracking.
+- **`idx_applications_submitted_placement`** on `(submitted_at DESC, placement_number DESC)` for HR and admin queue sorting.
+- **`idx_sessions_expires`** on `expires_at` for session pruning.
+
+`STORAGE_ROOT` is only a temporary workspace used while files are being uploaded or generated before being stored in PostgreSQL.
+
+### PostgreSQL Setup (County Windows Server)
+
+1. Install PostgreSQL for Windows (EDB installer from postgresql.org). Keep the default port `5432` and note the `postgres` superuser password.
+2. Open **SQL Shell (psql)** as `postgres` and create the app user and database:
+
+   ```sql
+   CREATE USER attachment_app WITH PASSWORD 'choose-a-strong-password';
+   CREATE DATABASE attachment_application_system OWNER attachment_app;
+   ```
+
+3. In the app `.env` set:
+
+   ```text
+   DATABASE_URL=postgresql://attachment_app:choose-a-strong-password@127.0.0.1:5432/attachment_application_system
+   DATABASE_SSL=false
+   ```
+
+4. `npm install`, then restart the NSSM service. Tables are created on first start.
+5. Back up the database regularly, e.g. a scheduled task running
+   `pg_dump -Fc -U attachment_app attachment_application_system -f D:\backups\attachment.dump`.
+
+### Migrating Existing MongoDB Data
+
+Run once, before staff start using the PostgreSQL version:
+
+```text
+set MONGODB_URI=<old MongoDB connection string>
+npm run migrate:mongo
+```
+
+It copies settings, department admins, applications, the pending SMS queue, and all GridFS documents (keeping the same file ids, so document links still work). It is safe to re-run. Sessions are not copied; staff sign in again.
 
 ### Notifications
 
@@ -234,8 +271,7 @@ Core required values:
 
 - `PORT`
 - `SESSION_SECRET`
-- `MONGODB_URI`
-- `MONGODB_DB_NAME`
+- `DATABASE_URL`
 - `HR_USERNAME`
 - `HR_PASSWORD`
 - `DEFAULT_DEPARTMENT_ADMIN_PASSWORD`
@@ -292,7 +328,7 @@ SERVICE_RUNNING
 For Render:
 
 - set all required environment variables
-- set MongoDB connection values
+- set `DATABASE_URL` to a hosted PostgreSQL database and `DATABASE_SSL=require`
 - set SMTP values if email is required
 - set OpenAI values if the AI assistant should answer general questions
 - redeploy after changing environment variables
@@ -303,7 +339,7 @@ Before county-wide production, confirm:
 
 - domain and HTTPS are configured
 - all exposed credentials and tokens are rotated
-- MongoDB backups are enabled and tested
+- PostgreSQL backups (`pg_dump`) are scheduled and a restore has been tested
 - HR and department password policy is agreed
 - audit retention policy is agreed
 - email delivery is tested
@@ -314,7 +350,8 @@ Before county-wide production, confirm:
 ## Key Files
 
 - `server.js` - main routes, workflow rules, AI assistant, reports, and HR logic
-- `database.js` - MongoDB access and GridFS support
+- `database.js` - PostgreSQL access, schema, and file storage
+- `scripts/migrate-mongo-to-postgres.js` - one-time MongoDB to PostgreSQL data copy
 - `file-storage.js` - file storage and download handling
 - `notification-service.js` - email and SMS integration
 - `joining-letter-template.js` - joining-letter generation
@@ -329,7 +366,7 @@ Before county-wide production, confirm:
 ## Maintenance Notes
 
 - Do not commit `.env`.
-- Keep MongoDB credentials private.
+- Keep PostgreSQL credentials private.
 - Rotate any token that was shared in chat, screenshots, or terminal logs.
 - Use GitHub `main` for county server pulls unless the deployment process changes.
 - Use GitLab `county-deploy` for county GitLab collaboration.

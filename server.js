@@ -48,8 +48,7 @@ const DEFAULT_INSTITUTION_MAX_SHARE_PERCENT = 30;
 const PASSWORD_HASH_PREFIX = "scrypt";
 const APP_AUDIT_TRAIL_LIMIT = 80;
 const SYSTEM_AUDIT_TRAIL_LIMIT = 150;
-const MONGODB_URI = process.env.MONGODB_URI || process.env.MONGO_URI || "";
-const MONGODB_DB_NAME = process.env.MONGODB_DB_NAME || "attachment_application_system";
+const DATABASE_URL_CONFIGURED = Boolean(process.env.DATABASE_URL || process.env.PGHOST);
 const CORRECTION_REASON_OPTIONS = [
   { key: "missing_pages", label: "Missing pages or incomplete document" },
   { key: "unclear_scan", label: "Unreadable or unclear scan" },
@@ -752,7 +751,7 @@ const testingFeedbackRateLimiter = createRateLimiter({
   blockMs: 2 * 60 * 1000
 });
 
-class MongoSessionStore extends session.Store {
+class PostgresSessionStore extends session.Store {
   constructor(dbPromise) {
     super();
     this.dbPromise = dbPromise;
@@ -787,7 +786,7 @@ class MongoSessionStore extends session.Store {
   }
 }
 
-const sessionStore = new MongoSessionStore(databasePromise);
+const sessionStore = new PostgresSessionStore(databasePromise);
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -1056,7 +1055,7 @@ function normalizeStoredFileEntry(entry) {
   }
 
   const safeFilename = path.basename((entry.filename || "").toString());
-  const storage = entry.storage === "mongodb" || entry.fileId ? "mongodb" : "local";
+  const storage = entry.fileId ? "database" : "local";
 
   return {
     storage,
@@ -9860,7 +9859,7 @@ async function startServer() {
   try {
     db = await databasePromise;
   } catch (error) {
-    console.error("Failed to connect to MongoDB.");
+    console.error("Failed to connect to PostgreSQL.");
     console.error(error);
     process.exit(1);
   }
@@ -9881,9 +9880,9 @@ async function startServer() {
     console.log(`Department review redirect: http://localhost:${PORT}${ADMIN_PORTAL_PATH} -> ${HR_PORTAL_PATH}`);
     console.log(`HR portal entry: http://localhost:${PORT}${HR_PORTAL_PATH}`);
     console.log(`Upload temp root: ${UPLOAD_DIR}`);
-    console.log(`MongoDB database: ${MONGODB_DB_NAME}`);
-    console.log(`MongoDB connection configured: ${MONGODB_URI ? "yes" : "no"}`);
-    console.log("Session store: MongoDB");
+    console.log(`PostgreSQL database: ${db.databaseName}`);
+    console.log(`PostgreSQL connection configured: ${DATABASE_URL_CONFIGURED ? "yes" : "no (using local defaults)"}`);
+    console.log("Session store: PostgreSQL");
     console.log(`File storage provider: ${fileStorage.provider}`);
     const notificationProviders = notificationService.getProviderSummary();
     console.log(`Email notifications: ${notificationProviders.emailEnabled ? "configured" : "not configured"}`);

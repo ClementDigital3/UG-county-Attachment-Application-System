@@ -5,6 +5,11 @@ function getFileExtension(originalName) {
   return path.extname((originalName || "").toString()).toLowerCase();
 }
 
+// "mongodb" is the tag used by records saved before the PostgreSQL migration.
+function isDatabaseEntry(fileEntry) {
+  return Boolean(fileEntry?.fileId) && fileEntry.storage !== "local";
+}
+
 function createLocalEntry(file) {
   const safeFilename = path.basename((file?.filename || file?.originalname || "").toString());
   return {
@@ -30,7 +35,7 @@ function createFileStorage({
 
     try {
       if (!safeLocalPath || !fs.existsSync(safeLocalPath)) {
-        throw new Error("Uploaded file is missing on disk before MongoDB storage.");
+        throw new Error("Uploaded file is missing on disk before database storage.");
       }
 
       const database = await databasePromise;
@@ -65,7 +70,7 @@ function createFileStorage({
       return;
     }
 
-    if (fileEntry.storage === "mongodb" && fileEntry.fileId) {
+    if (isDatabaseEntry(fileEntry)) {
       const database = await databasePromise;
       await database.deleteStoredFile(fileEntry.fileId);
       return;
@@ -96,7 +101,7 @@ function createFileStorage({
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
 
-    if (fileEntry.storage === "mongodb" && fileEntry.fileId) {
+    if (isDatabaseEntry(fileEntry)) {
       const database = await databasePromise;
       const opened = await database.openStoredFile(fileEntry.fileId);
 
@@ -149,8 +154,8 @@ function createFileStorage({
   }
 
   return {
-    provider: "mongodb",
-    requestedProvider: "mongodb",
+    provider: "postgresql",
+    requestedProvider: "postgresql",
     getProviderWarning() {
       return null;
     },
