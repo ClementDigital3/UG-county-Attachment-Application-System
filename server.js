@@ -7,6 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { createDatabase } = require("./database");
+const { isPasswordHash, hashPassword, verifyPassword } = require("./passwords");
 const { createFileStorage } = require("./file-storage");
 const { createCountyEndorsedNitaPdf, loadPdfTextAnchors } = require("./county-nita-pdf");
 const { createNotificationService } = require("./notification-service");
@@ -45,7 +46,6 @@ const STATUS_OPTIONS = ["Pending", "Needs Correction", "Verified", "Admitted", "
 const FINAL_DECISION_STATUSES = new Set(["Admitted", "Rejected"]);
 const HR_VISIBLE_STATUSES = new Set(["Verified", "Admitted", "Rejected"]);
 const DEFAULT_INSTITUTION_MAX_SHARE_PERCENT = 30;
-const PASSWORD_HASH_PREFIX = "scrypt";
 const APP_AUDIT_TRAIL_LIMIT = 80;
 const SYSTEM_AUDIT_TRAIL_LIMIT = 150;
 const DATABASE_URL_CONFIGURED = Boolean(process.env.DATABASE_URL || process.env.PGHOST);
@@ -232,16 +232,16 @@ const UPLOAD_SECURITY_POLICY = {
 };
 
 const DEFAULT_HR_USERNAME = "hr_admin";
-const DEFAULT_HR_PASSWORD = "hr123";
 const DEFAULT_SESSION_SECRET = "change-this-secret";
-const DEFAULT_DEPARTMENT_ADMIN_PASSWORD_VALUE = "change_me";
+const DEFAULT_ACCOUNT_PASSWORD_PLACEHOLDER = "set-a-default-password";
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
 const HR_USERNAME = process.env.HR_USERNAME || DEFAULT_HR_USERNAME;
-const HR_PASSWORD = process.env.HR_PASSWORD || DEFAULT_HR_PASSWORD;
 const DEFAULT_DEVELOPER_USERNAME = "developer";
 const DEVELOPER_USERNAME = process.env.DEVELOPER_USERNAME || DEFAULT_DEVELOPER_USERNAME;
-const DEVELOPER_PASSWORD = process.env.DEVELOPER_PASSWORD || "dev123";
+// Starting password for every seeded account (HR, developer, department admins).
+// Staff change their own passwords in the admin console after first login.
+const DEFAULT_ACCOUNT_PASSWORD = (process.env.DEFAULT_ACCOUNT_PASSWORD || "").toString();
 const PRESENTATION_LOGIN_USERNAME = process.env.PRESENTATION_LOGIN_USERNAME || "";
 const PRESENTATION_LOGIN_PASSWORD = process.env.PRESENTATION_LOGIN_PASSWORD || "";
 const SESSION_SECRET = process.env.SESSION_SECRET || DEFAULT_SESSION_SECRET;
@@ -250,8 +250,6 @@ const ADMIN_PORTAL_PATH = process.env.ADMIN_PORTAL_PATH || "/staff-portal";
 const HR_PORTAL_PATH = process.env.HR_PORTAL_PATH || "/hr-portal";
 const DISPLAY_TIMEZONE = process.env.DISPLAY_TIMEZONE || "Africa/Nairobi";
 const ALLOW_ANY_TEST_UPLOADS = process.env.ALLOW_ANY_TEST_UPLOADS === "true";
-const DEFAULT_DEPARTMENT_ADMIN_PASSWORD =
-  process.env.DEFAULT_DEPARTMENT_ADMIN_PASSWORD || DEFAULT_DEPARTMENT_ADMIN_PASSWORD_VALUE;
 const SMTP_HOST = process.env.SMTP_HOST || "";
 const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
 const SMTP_SECURE = process.env.SMTP_SECURE || "false";
@@ -276,15 +274,15 @@ function validateSecurityConfiguration() {
     unsafeDefaults.push("SESSION_SECRET must be a unique value of at least 32 characters");
   }
 
-  if (HR_PASSWORD === DEFAULT_HR_PASSWORD || HR_PASSWORD === "change_hr_password") {
-    unsafeDefaults.push("HR_PASSWORD must be changed from the default placeholder");
-  }
-
   if (
-    DEFAULT_DEPARTMENT_ADMIN_PASSWORD === DEFAULT_DEPARTMENT_ADMIN_PASSWORD_VALUE ||
-    DEFAULT_DEPARTMENT_ADMIN_PASSWORD === "change_me"
+    !DEFAULT_ACCOUNT_PASSWORD ||
+    DEFAULT_ACCOUNT_PASSWORD === DEFAULT_ACCOUNT_PASSWORD_PLACEHOLDER ||
+    DEFAULT_ACCOUNT_PASSWORD.length < 8
   ) {
-    unsafeDefaults.push("DEFAULT_DEPARTMENT_ADMIN_PASSWORD must be changed from the default placeholder");
+    throw new Error(
+      "DEFAULT_ACCOUNT_PASSWORD must be set in .env (at least 8 characters). " +
+      "It is the starting password for all HR, developer and department accounts."
+    );
   }
 
   if (!unsafeDefaults.length) {
@@ -353,16 +351,6 @@ function initCsrfToken(req, res, next) {
 function verifyCsrf(req) {
   const token = req.body?._csrf || req.headers["x-csrf-token"];
   const isValid = token && token === req.session?.csrfToken;
-  console.log("[CSRF Diagnostic]", {
-    path: req.path,
-    method: req.method,
-    hasSession: !!req.session,
-    sessionToken: req.session?.csrfToken,
-    submittedToken: token,
-    submittedViaBody: !!req.body?._csrf,
-    submittedViaHeader: !!req.headers["x-csrf-token"],
-    isValid: !!isValid
-  });
   return isValid;
 }
 
@@ -421,45 +409,6 @@ const APPLICATION_TERMS = [
   "I understand that failure to comply with county attachment rules or conduct requirements may lead to withdrawal of placement or other county action."
 ];
 const APPLICATION_TERMS_VERSION = "County Attachment Terms v3";
-
-function isPasswordHash(value) {
-  return (value || "").toString().startsWith(`${PASSWORD_HASH_PREFIX}$`);
-}
-
-function hashPassword(value) {
-  const plain = (value || "").toString();
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derivedKey = crypto.scryptSync(plain, salt, 64).toString("hex");
-  return `${PASSWORD_HASH_PREFIX}$${salt}$${derivedKey}`;
-}
-
-function verifyPassword(plainText, storedValue) {
-  const plain = (plainText || "").toString();
-  const stored = (storedValue || "").toString();
-
-  if (!stored) {
-    return false;
-  }
-
-  if (!isPasswordHash(stored)) {
-    return plain === stored;
-  }
-
-  const [, salt, expectedHex] = stored.split("$");
-  if (!salt || !expectedHex) {
-    return false;
-  }
-
-  const actualHex = crypto.scryptSync(plain, salt, 64).toString("hex");
-  const expectedBuffer = Buffer.from(expectedHex, "hex");
-  const actualBuffer = Buffer.from(actualHex, "hex");
-
-  if (expectedBuffer.length !== actualBuffer.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(expectedBuffer, actualBuffer);
-}
 
 function getCorrectionReasonLabel(reasonCode) {
   const normalized = (reasonCode || "").toString().trim();
@@ -668,7 +617,7 @@ function createDefaultDepartmentCapacities(defaultCapacity = 10) {
 function createDefaultHrAccount() {
   return {
     username: normalizeAdminUsername(HR_USERNAME),
-    password: hashPassword((HR_PASSWORD || "").toString()),
+    password: hashPassword(DEFAULT_ACCOUNT_PASSWORD),
     updatedAt: new Date().toISOString()
   };
 }
@@ -678,7 +627,7 @@ function createDefaultDeveloperAccounts() {
     {
       username: normalizeAdminUsername(DEVELOPER_USERNAME),
       displayName: "System Developer",
-      password: hashPassword((DEVELOPER_PASSWORD || "").toString()),
+      password: hashPassword(DEFAULT_ACCOUNT_PASSWORD),
       updatedAt: new Date().toISOString()
     }
   ];
@@ -712,7 +661,7 @@ function createDefaultSettings() {
 function createDefaultDepartmentAdmins() {
   return DEPARTMENTS.map((department) => ({
     username: "admin",
-    password: hashPassword("admin123"),
+    password: hashPassword(DEFAULT_ACCOUNT_PASSWORD),
     role: "department_admin",
     department: department.key,
     displayName: `${department.label} Admin`
@@ -1593,7 +1542,7 @@ async function readDepartmentAdmins() {
     // Append default admins for the missing departments
     const newDefaults = missingDepts.map((department) => ({
       username: "admin",
-      password: hashPassword("admin123"),
+      password: hashPassword(DEFAULT_ACCOUNT_PASSWORD),
       role: "department_admin",
       department: department.key,
       displayName: `${department.label} Admin`,
@@ -1620,10 +1569,8 @@ async function findAdminUserByCredentials(usernameInput, passwordInput, departme
   const username = normalizeAdminUsername(usernameInput);
   const password = (passwordInput || "").toString();
 
-  console.log(`[findAdminUserByCredentials] Attempt for username: '${username}' with departmentScope: '${departmentScope}'`);
 
   if (!username || !password) {
-    console.log(`[findAdminUserByCredentials] Rejected: missing username or password`);
     return null;
   }
 
@@ -1961,7 +1908,7 @@ async function createDepartmentAdminAccount({ username, password, department, di
   const admins = await readDepartmentAdmins();
   admins.push({
     ...validation.value,
-    password: validation.value.password || DEFAULT_DEPARTMENT_ADMIN_PASSWORD,
+    password: validation.value.password || DEFAULT_ACCOUNT_PASSWORD,
     role: "department_admin",
     isActive: true,
     createdAt: timestamp,
@@ -6520,20 +6467,7 @@ app.post(ADMIN_PORTAL_PATH, csrfProtection, async (req, res) => {
     });
   }
 
-  console.log("[Staff Login attempt]", {
-    username,
-    password,
-    selectedDept,
-    body: req.body
-  });
-
   const adminUser = await findAdminUserByCredentials(username, password, selectedDept);
-
-  console.log("[Staff Login result]", {
-    found: !!adminUser,
-    role: adminUser?.role,
-    dept: adminUser?.department
-  });
 
   if (!adminUser || adminUser.role !== "department_admin" || adminUser.department !== selectedDept) {
     hrLoginRateLimiter.fail(rateLimitKey);
@@ -6599,7 +6533,6 @@ app.post(HR_PORTAL_PATH, csrfProtection, async (req, res) => {
   }
 
   const adminUser = await findAdminUserByCredentials(username, password);
-  console.log(`[HR-Portal POST] User lookup result for username '${username}':`, adminUser ? { username: adminUser.username, role: adminUser.role } : "null");
 
   if (!adminUser || (adminUser.role !== "hr_admin" && adminUser.role !== "developer")) {
     hrLoginRateLimiter.fail(rateLimitKey);
@@ -7705,7 +7638,7 @@ app.post("/hr/communications", csrfProtection, ensureHrAdmin, async (req, res) =
 app.post("/hr/admin-accounts/create", csrfProtection, ensureHrAdmin, async (req, res) => {
   const result = await createDepartmentAdminAccount({
     username: req.body.username,
-    password: req.body.password || DEFAULT_DEPARTMENT_ADMIN_PASSWORD,
+    password: req.body.password || DEFAULT_ACCOUNT_PASSWORD,
     department: req.body.department,
     displayName: req.body.displayName
   });

@@ -262,8 +262,7 @@ Core required values:
 - `SESSION_SECRET`
 - `DATABASE_URL`
 - `HR_USERNAME`
-- `HR_PASSWORD`
-- `DEFAULT_DEPARTMENT_ADMIN_PASSWORD`
+- `DEFAULT_ACCOUNT_PASSWORD`
 - `DISPLAY_TIMEZONE`
 - `HR_PORTAL_PATH`
 - `ADMIN_PORTAL_PATH`
@@ -352,6 +351,22 @@ Before county-wide production, confirm:
 - `views/hr-supervisors.ejs` - supervisor sync and assignment page
 - `views/admin-periods.ejs` - period, slot, and deadline settings
 - `.env.example` - environment configuration template
+
+## Staff Accounts and Passwords
+
+On a new database the app creates these accounts, all with the password set in `DEFAULT_ACCOUNT_PASSWORD`:
+
+- HR admin: username `HR_USERNAME` (default `hr_admin`)
+- Developer: username `DEVELOPER_USERNAME` (default `developer`)
+- One admin per department: username `admin`, chosen with the department on the login page
+
+Log in and change each password in the admin console straight away.
+
+To reset every account back to `DEFAULT_ACCOUNT_PASSWORD` and sign everyone out (for example after being locked out):
+
+```cmd
+npm run reset-passwords -- --yes
+```
 
 ## Maintenance Notes
 

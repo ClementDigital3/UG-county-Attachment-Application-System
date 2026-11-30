@@ -27,13 +27,11 @@ services:
         value: /hr-portal
       - key: HR_USERNAME
         value: hr_admin
-      - key: HR_PASSWORD
+      - key: DEFAULT_ACCOUNT_PASSWORD
         sync: false
       - key: PRESENTATION_LOGIN_USERNAME
         sync: false
       - key: PRESENTATION_LOGIN_PASSWORD
-        sync: false
-      - key: DEFAULT_DEPARTMENT_ADMIN_PASSWORD
         sync: false
       - key: ALLOW_ANY_TEST_UPLOADS
         value: "false"

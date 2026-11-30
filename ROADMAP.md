@@ -157,7 +157,7 @@ Expected work:
 - rotate PostgreSQL database password
 - rotate GitLab tokens that were shared during setup
 - rotate OpenAI key if exposed
-- rotate HR bootstrap password
+- change every account from DEFAULT_ACCOUNT_PASSWORD after first login
 - rotate department bootstrap password
 - update Render and county server environment files
 
