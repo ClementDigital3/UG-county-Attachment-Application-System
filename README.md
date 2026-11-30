@@ -294,7 +294,9 @@ Typical update flow:
 
 ```cmd
 cd C:\Users\user\Desktop\UG-county-Attachment-Application-System
-git pull origin main
+git checkout county-deploy
+git pull origin county-deploy
+npm install
 C:\Users\user\Downloads\nssm-2.24-101-g897c7ad\win64\nssm.exe restart UGCountyAttachmentApp
 ```
 
@@ -356,6 +358,6 @@ Before county-wide production, confirm:
 - Do not commit `.env`.
 - Keep PostgreSQL credentials private.
 - Rotate any token that was shared in chat, screenshots, or terminal logs.
-- Use GitHub `main` for county server pulls unless the deployment process changes.
-- Use GitLab `county-deploy` for county GitLab collaboration.
+- Use the `county-deploy` branch for county server pulls. `main` is the original development branch and is not deployed to the county server.
+- Run `npm install` after pulling so new or updated packages are installed.
 - Restart the NSSM service after pulling code on the county server.

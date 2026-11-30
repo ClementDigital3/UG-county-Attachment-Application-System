@@ -352,21 +352,16 @@ Current position:
 
 ## Deployment Notes
 
-GitHub:
-
-- branch: `main`
-- used by the county server pull workflow
-
-GitLab:
-
-- branch: `county-deploy`
-- used for county GitLab collaboration
+- branch `county-deploy`: used by the county server pull workflow
+- branch `main`: original development branch, not deployed to the county server
 
 County server update command:
 
 ```cmd
 cd C:\Users\user\Desktop\UG-county-Attachment-Application-System
-git pull origin main
+git checkout county-deploy
+git pull origin county-deploy
+npm install
 C:\Users\user\Downloads\nssm-2.24-101-g897c7ad\win64\nssm.exe restart UGCountyAttachmentApp
 ```
 
